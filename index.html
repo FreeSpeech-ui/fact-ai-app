@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Fact Retrieval AI</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: auto; padding: 20px; }
+    #output { border: 1px solid #ccc; padding: 10px; min-height: 200px; margin-top: 10px; white-space: pre-wrap; }
+    input { width: 80%; padding: 8px; }
+    button { padding: 8px; }
+  </style>
+</head>
+<body>
+  <h1>📚 Fact-Based AI Assistant</h1>
+  <p>Ask a question → Searches Wikipedia → Summarizes facts with AI</p>
+  
+  <input id="question" placeholder="Ask a factual question..." />
+  <button onclick="getAnswer()">Ask</button>
+  <div id="output"></div>
+
+  <script>
+    const OPENAI_KEY = "YOUR_OPENAI_API_KEY"; // ⬅️ Replace this
+
+    async function getAnswer() {
+      const q = document.getElementById('question').value.trim();
+      if (!q) return;
+      const out = document.getElementById('output');
+      out.textContent = "⏳ Searching Wikipedia...";
+
+      // 1️⃣ Search Wikipedia
+      const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&origin=*`;
+      const searchResp = await fetch(searchUrl);
+      const searchData = await searchResp.json();
+      if (searchData.query.search.length === 0) {
+        out.textContent = "No Wikipedia results found.";
+        return;
+      }
+      const pageTitle = searchData.query.search[0].title;
+
+      // 2️⃣ Get page content
+      const contentUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext&titles=${encodeURIComponent(pageTitle)}&format=json&origin=*`;
+      const contentResp = await fetch(contentUrl);
+      const contentData = await contentResp.json();
+      const pages = contentData.query.pages;
+      const page = pages[Object.keys(pages)[0]];
+      const text = page.extract.slice(0, 4000);
+
+      // 3️⃣ Summarize with AI
+      out.textContent = "🤖 Summarizing...";
+      const aiResp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${OPENAI_KEY}`
+        },
+        body: JSON.stringify({
+          model: "gpt-4",
+          messages: [
+            { role: "system", content: "You are a factual assistant. Only use the provided text to answer. If the info isn't in the text, say you don't know." },
+            { role: "user", content: `Question: ${q}\n\nWikipedia text:\n${text}` }
+          ]
+        })
+      });
+      const aiData = await aiResp.json();
+      const answer = aiData.choices[0].message.content;
+      out.textContent = answer;
+    }
+  </script>
+</body>
+</html>
